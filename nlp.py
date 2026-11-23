@@ -9,6 +9,15 @@ from scipy import sparse
 
 import spacy
 
+if not os.path.exists(nlp_utils):
+    subprocess.run(["git", "clone", "https://github.com/NirajKushwaha/nlp_utils.git"], check=True)
+    from nlp_utils import lemmatize as le
+else:
+    from nlp_utils import lemmatize as le
+
+
+
+
 def lemmatize_words_in_list(words_list):
     """
     Lemmatize a list of words using spaCy's English language model.
