@@ -99,6 +99,7 @@ class Corpus:
     def __init__(self, corpus,
                  zipf_threshold=1e-4,
                  lemmatize=True):
+        self.lemmatize = lemmatize
         self.corpus = corpus
         self.cleaned_corpus = clean_texts(self.corpus,
                                             fix_unicode=True,
@@ -109,7 +110,6 @@ class Corpus:
                                             n_jobs=-1)
         self.zipf_threshold = zipf_threshold
         self.stop_words = self.generate_stop_words()
-        self.lemmatize = lemmatize
 
         if self.lemmatize:
             ## play around with the batch_size and n_process parameters to see what works best for your system.
