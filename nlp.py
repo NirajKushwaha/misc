@@ -91,10 +91,14 @@ class Corpus:
     zipf_threshold : float, optional
         Threshold for word frequency based on Zipf's law. Words with frequency higher than this threshold
         will be considered stop words. Default is 1e-4.
+        Put this value 1 if you don't wanna filter out any words based on Zipf's law.
+    lemmatize : bool, True
+        Whether to lemmatize the words in the corpus. If True, the tfidf and tf matrices will be generated using lemmatized texts.
     """
 
     def __init__(self, corpus,
-                 zipf_threshold=1e-4):
+                 zipf_threshold=1e-4,
+                 lemmatize=True):
         self.corpus = corpus
         self.cleaned_corpus = clean_texts(self.corpus,
                                             fix_unicode=True,
@@ -105,6 +109,12 @@ class Corpus:
                                             n_jobs=-1)
         self.zipf_threshold = zipf_threshold
         self.stop_words = self.generate_stop_words()
+        self.lemmatize = lemmatize
+
+        if self.lemmatize:
+            ## play around with the batch_size and n_process parameters to see what works best for your system.
+            lemmatized_words = le.lemmatize_many(self.cleaned_corpus)
+            self.lemmatized_corpus = [" ".join(doc) for doc in lemmatized_words]
 
 
     def generate_stop_words(self):
@@ -125,7 +135,7 @@ class Corpus:
 
         return custom_stop_words(include_these=add_to_stop_words)
 
-    def get_tfidf(self, df=False, use_cleaned_corpus=True, ngram_range=(1, 1)):
+    def get_tfidf(self, df=False, use_cleaned_corpus=True, use_lemmatized_corpus=False, ngram_range=(1, 1)):
         """
         Get the TF-IDF matrix for the corpus.
         """
@@ -137,6 +147,8 @@ class Corpus:
 
         if use_cleaned_corpus:
             tfidf_matrix = vectorizer.fit_transform(self.cleaned_corpus)
+        elif use_lemmatized_corpus:
+            tfidf_matrix = vectorizer.fit_transform(self.lemmatized_corpus)
         else:
             tfidf_matrix = vectorizer.fit_transform(self.corpus)
 
@@ -150,100 +162,6 @@ class Corpus:
             return tfidf_df
         else:
             return vectorizer, tfidf_matrix
-
-    def get_coarse_tfidf(self, n=10, use_cleaned_corpus=True):
-        """
-        IS NOT REALLY TESTED. LLM SLOP AT THE MOMENT. USE WITH CAUTION.
-
-        Create a coarse-grained TF-IDF representation.
-
-        The final vocabulary is the union of the top-n TF-IDF words
-        from every document. For each document, words that are not
-        among its top-n are set to zero.
-
-        Parameters
-        ----------
-        n : int
-            Number of top TF-IDF words to consider for each document.
-        use_cleaned_corpus : bool
-            Whether to use the cleaned corpus or the original corpus for TF-IDF calculation.
-
-        Returns
-        -------
-        vectorizer : TfidfVectorizer
-            Fitted vectorizer containing only the union vocabulary.
-
-        tfidf_matrix : scipy.sparse.csr_matrix
-            Coarse-grained sparse TF-IDF matrix.
-        """
-
-        corpus = self.cleaned_corpus if use_cleaned_corpus else self.corpus
-
-        # First calculate the normal TF-IDF
-        vectorizer = TfidfVectorizer(
-            stop_words=self.stop_words
-        )
-
-        tfidf_matrix = vectorizer.fit_transform(corpus)
-
-        feature_names = vectorizer.get_feature_names_out()
-
-        # Select top-n entries directly from each sparse row. This avoids
-        # materializing a dense document-by-vocabulary array.
-        top_indices_per_doc = []
-        top_data_per_doc = []
-        important_column_mask = np.zeros(tfidf_matrix.shape[1], dtype=bool)
-
-        for row_idx in range(tfidf_matrix.shape[0]):
-            row_start, row_end = tfidf_matrix.indptr[row_idx:row_idx + 2]
-            row_indices = tfidf_matrix.indices[row_start:row_end]
-            row_data = tfidf_matrix.data[row_start:row_end]
-
-            column_order = np.argsort(row_indices)
-            sorted_order = column_order[
-                np.argsort(row_data[column_order])[::-1]
-            ]
-            top_indices = row_indices[sorted_order[:n]]
-            top_data = row_data[sorted_order[:n]]
-            top_indices_per_doc.append(top_indices)
-            top_data_per_doc.append(top_data)
-            important_column_mask[top_indices] = True
-
-        # Preserve the original vocabulary order.
-        important_indices = np.flatnonzero(important_column_mask)
-        important_words = feature_names[important_indices].tolist()
-        column_positions = np.full(tfidf_matrix.shape[1], -1, dtype=np.intp)
-        column_positions[important_indices] = np.arange(len(important_indices))
-
-        # Build the coarse matrix directly in CSR format.
-        top_columns_per_doc = []
-        for top_indices in top_indices_per_doc:
-            top_columns_per_doc.append(column_positions[top_indices])
-
-        row_counts = np.array(
-            [len(top_indices) for top_indices in top_indices_per_doc],
-            dtype=np.intp
-        )
-        coarse_matrix = sparse.csr_matrix(
-            (
-                np.concatenate(top_data_per_doc),
-                np.concatenate(top_columns_per_doc),
-                np.concatenate([[0], np.cumsum(row_counts)])
-            ),
-            shape=(tfidf_matrix.shape[0], len(important_indices))
-        )
-        coarse_matrix.sort_indices()
-
-        # Create a new vectorizer with the reduced vocabulary.
-        # This makes the feature names / vocabulary easy to work with.
-        coarse_vectorizer = TfidfVectorizer(
-            stop_words=self.stop_words,
-            vocabulary=important_words
-        )
-
-        return coarse_vectorizer, coarse_matrix
-
-
 
     def get_tf(self, df=False):
         """
@@ -266,3 +184,95 @@ class Corpus:
             return tf_df
         else:
             return tf_matrix
+
+    # def get_coarse_tfidf(self, n=10, use_cleaned_corpus=True):
+    #     """
+    #     IS NOT REALLY TESTED. LLM SLOP AT THE MOMENT. USE WITH CAUTION.
+
+    #     Create a coarse-grained TF-IDF representation.
+
+    #     The final vocabulary is the union of the top-n TF-IDF words
+    #     from every document. For each document, words that are not
+    #     among its top-n are set to zero.
+
+    #     Parameters
+    #     ----------
+    #     n : int
+    #         Number of top TF-IDF words to consider for each document.
+    #     use_cleaned_corpus : bool
+    #         Whether to use the cleaned corpus or the original corpus for TF-IDF calculation.
+
+    #     Returns
+    #     -------
+    #     vectorizer : TfidfVectorizer
+    #         Fitted vectorizer containing only the union vocabulary.
+
+    #     tfidf_matrix : scipy.sparse.csr_matrix
+    #         Coarse-grained sparse TF-IDF matrix.
+    #     """
+
+    #     corpus = self.cleaned_corpus if use_cleaned_corpus else self.corpus
+
+    #     # First calculate the normal TF-IDF
+    #     vectorizer = TfidfVectorizer(
+    #         stop_words=self.stop_words
+    #     )
+
+    #     tfidf_matrix = vectorizer.fit_transform(corpus)
+
+    #     feature_names = vectorizer.get_feature_names_out()
+
+    #     # Select top-n entries directly from each sparse row. This avoids
+    #     # materializing a dense document-by-vocabulary array.
+    #     top_indices_per_doc = []
+    #     top_data_per_doc = []
+    #     important_column_mask = np.zeros(tfidf_matrix.shape[1], dtype=bool)
+
+    #     for row_idx in range(tfidf_matrix.shape[0]):
+    #         row_start, row_end = tfidf_matrix.indptr[row_idx:row_idx + 2]
+    #         row_indices = tfidf_matrix.indices[row_start:row_end]
+    #         row_data = tfidf_matrix.data[row_start:row_end]
+
+    #         column_order = np.argsort(row_indices)
+    #         sorted_order = column_order[
+    #             np.argsort(row_data[column_order])[::-1]
+    #         ]
+    #         top_indices = row_indices[sorted_order[:n]]
+    #         top_data = row_data[sorted_order[:n]]
+    #         top_indices_per_doc.append(top_indices)
+    #         top_data_per_doc.append(top_data)
+    #         important_column_mask[top_indices] = True
+
+    #     # Preserve the original vocabulary order.
+    #     important_indices = np.flatnonzero(important_column_mask)
+    #     important_words = feature_names[important_indices].tolist()
+    #     column_positions = np.full(tfidf_matrix.shape[1], -1, dtype=np.intp)
+    #     column_positions[important_indices] = np.arange(len(important_indices))
+
+    #     # Build the coarse matrix directly in CSR format.
+    #     top_columns_per_doc = []
+    #     for top_indices in top_indices_per_doc:
+    #         top_columns_per_doc.append(column_positions[top_indices])
+
+    #     row_counts = np.array(
+    #         [len(top_indices) for top_indices in top_indices_per_doc],
+    #         dtype=np.intp
+    #     )
+    #     coarse_matrix = sparse.csr_matrix(
+    #         (
+    #             np.concatenate(top_data_per_doc),
+    #             np.concatenate(top_columns_per_doc),
+    #             np.concatenate([[0], np.cumsum(row_counts)])
+    #         ),
+    #         shape=(tfidf_matrix.shape[0], len(important_indices))
+    #     )
+    #     coarse_matrix.sort_indices()
+
+    #     # Create a new vectorizer with the reduced vocabulary.
+    #     # This makes the feature names / vocabulary easy to work with.
+    #     coarse_vectorizer = TfidfVectorizer(
+    #         stop_words=self.stop_words,
+    #         vocabulary=important_words
+    #     )
+
+    #     return coarse_vectorizer, coarse_matrix
