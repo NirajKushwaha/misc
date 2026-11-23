@@ -9,11 +9,13 @@ from scipy import sparse
 
 import spacy
 
-if not os.path.exists(nlp_utils):
+script_dir = os.path.dirname(os.path.abspath(__file__))
+nlp_utils_dir = os.path.join(script_dir, "nlp_utils")
+if not os.path.exists(nlp_utils_dir):
     subprocess.run(["git", "clone", "https://github.com/NirajKushwaha/nlp_utils.git"], check=True)
-    from nlp_utils import lemmatize as le
+    from .nlp_utils import lemmatize as le
 else:
-    from nlp_utils import lemmatize as le
+    from .nlp_utils import lemmatize as le
 
 
 
