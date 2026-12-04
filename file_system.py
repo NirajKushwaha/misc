@@ -161,7 +161,7 @@ def load_nc(file_name):
 
     return xr.load_dataset(file_name)
 
-def save_json(data, file_name):
+def save_json(data, file_name, indent=None):
     """
     Save data to a JSON file.
 
@@ -171,10 +171,13 @@ def save_json(data, file_name):
         The data to be saved.
     file_name : str
         The name of the output JSON file, with extension .json
+    indent : int, None
+        The number of spaces to use for indentation in the JSON file.
+        If None, the JSON file will be compact with no extra spaces.
     """
 
     with open(file_name, 'w') as file:
-        json.dump(data, file, indent=4)
+        json.dump(data, file, indent=indent)
 
 def load_json(file_name):
     """
