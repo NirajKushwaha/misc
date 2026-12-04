@@ -161,6 +161,21 @@ def load_nc(file_name):
 
     return xr.load_dataset(file_name)
 
+def save_json(data, file_name):
+    """
+    Save data to a JSON file.
+
+    Parameters
+    ----------
+    data : dict
+        The data to be saved.
+    file_name : str
+        The name of the output JSON file, with extension .json
+    """
+
+    with open(file_name, 'w') as file:
+        json.dump(data, file, indent=4)
+
 def load_json(file_name):
     """
     Load a JSON file.

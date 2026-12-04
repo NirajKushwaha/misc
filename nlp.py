@@ -6,17 +6,28 @@ from cleantext import clean, clean_texts
 from .texts import get_unique_words
 from wordfreq import word_frequency
 from scipy import sparse
+import sys
 
 import spacy
 
-script_dir = os.path.dirname(os.path.abspath(__file__))
-nlp_utils_dir = os.path.join(script_dir, "nlp_utils")
-if not os.path.exists(nlp_utils_dir):
-    subprocess.run(["git", "clone", "https://github.com/NirajKushwaha/nlp_utils.git"], check=True)
-    from .nlp_utils import lemmatize as le
-else:
-    from .nlp_utils import lemmatize as le
+# script_dir = os.path.dirname(os.path.abspath(__file__))
+# nlp_utils_dir = os.path.join(script_dir, "nlp_utils")
+# if not os.path.exists(nlp_utils_dir):
+#     subprocess.run(["git", "clone", "https://github.com/NirajKushwaha/nlp_utils.git"], check=True)
+#     from .nlp_utils import lemmatize as le
+# else:
+#     from .nlp_utils import lemmatize as le
 
+try:
+    sys.path.append(os.path.abspath(".."))
+    from nlp_utils import lemmatize as le
+except ImportError:
+    print(
+        "Please clone the nlp_utils repository from "
+        "https://github.com/NirajKushwaha/nlp_utils.git "
+        "into the project folder."
+    )
+    le = None
 
 
 
